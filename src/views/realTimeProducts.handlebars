@@ -1,0 +1,89 @@
+<h1>Productos en tiempo real</h1>
+<!-- src/views/realTimeProducts.handlebars
+     Alta y baja por WebSocket. 
+     Se actualiza en vivo en todos los clientes.
+ -->
+<p class="muted">Crear/Eliminar productos usando WebSocket (sin HTTP). La lista se sincroniza en vivo.</p>
+
+<h2>Crear producto</h2>
+<form id="createForm">
+  <input name="title" placeholder="Título" required  />
+  <input name="description" placeholder="Descripción" required />
+  <input name="code" placeholder="Código" required />
+  <input name="price" placeholder="Precio" type="number" required />
+  <input name="stock" placeholder="Stock" type="number" required />
+  <input name="category" placeholder="Categoría" required />
+  <input name="thumbnails" placeholder="Thumb (URL). Para varias, sepáralas por coma" />
+  <button type="submit">Crear</button>
+</form>
+
+<h2 style="margin-top:24px">Listado</h2>
+<ul id="list"></ul>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const socket = io();
+
+  const $list = document.getElementById('list');
+  const $form = document.getElementById('createForm');
+
+  function renderItem(p) {
+    const li = document.createElement('li');
+    li.id = 'prod-' + p.id;
+    li.className = 'row';
+    li.style.justifyContent = 'space-between';
+
+    const left = document.createElement('div');
+    left.innerHTML = `
+      <span class="muted"> ${p.id}</span>
+      <strong> ${p.title}</strong>
+      <span class="muted">( ${p.code})</span>
+      <span class="muted"> - $ ${p.price}</span>
+    `;
+
+    const del = document.createElement('button');
+    del.textContent = 'Eliminar';
+    del.onclick = () => socket.emit('product:delete', p.id);
+
+    li.append(left, del);
+    return li;
+  }
+
+  function upsertProduct(p) {
+    const existing = document.getElementById('prod-' + p.id);
+    if (existing) existing.remove();
+    $list.prepend(renderItem(p));
+  }
+
+  function removeProduct(id) {
+    const el = document.getElementById('prod-' + id);
+    if (el) el.remove();
+  }
+
+  // Inicial
+  socket.on('products:init', (products) => {
+    $list.innerHTML = '';
+    products.forEach(upsertProduct);
+  });
+
+  // Eventos broadcast
+  socket.on('product:created', upsertProduct);
+  socket.on('product:deleted', removeProduct);
+
+  socket.on('error:message', (msg) => alert(msg));
+
+  // Envío de creación por WS
+  $form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData($form);
+    const payload = Object.fromEntries(fd.entries());
+
+    // thumbnails separados por coma → array
+    if (payload.thumbnails) {
+      payload.thumbnails = payload.thumbnails.split(',').map(s => s.trim()).filter(Boolean);
+    }
+
+    socket.emit('product:create', payload);
+    $form.reset();
+  });
+</script>
